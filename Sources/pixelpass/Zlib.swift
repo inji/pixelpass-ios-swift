@@ -2,8 +2,14 @@ import Foundation
 import Compression
 
 class Zlib: Compression {
-    
-    
+
+    // RFC 1950: the second header byte changes with the compression level, so check the header rules, not fixed bytes
+    static func isZlibStream(_ data: Data) -> Bool {
+        guard data.count >= Constants.headerSize else { return false }
+        let cmf = Int(data[data.startIndex])
+        let flg = Int(data[data.startIndex + 1])
+        return cmf & 0x0F == 8 && cmf >> 4 <= 7 && (cmf << 8 | flg) % 31 == 0
+    }
 
     func decompress(_ data: Data) -> Data? {
         if data.count <= Constants.headerSize {

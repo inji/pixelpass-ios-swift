@@ -8,9 +8,9 @@ fileignoreconfig:
 - filename: README.md
   checksum: 44c4c87f91c1c63eba9b286b62e036954870d6bca2913dc2e67b404a8442b512
 - filename: Tests/pixelpassTests/pixelpassTests.swift
-  checksum: ecdc404b6bf6303ccb3133e2f71759f88f338e94af6ca65dd4cacc538ff68b23
+  checksum: 7ef2fc9c06916eb00b418ee02efbc770cd16cf1c6ff970a5988595127b7f41b3
 - filename: Sources/pixelpass/Cbor.swift
   checksum: b321e4f4431923a8cd7fb89e676262490dad861a28d3b929760be290db8b727f
 - filename: Sources/pixelpass/pixelpass.swift
-  checksum: 0c82e29f252169edb25b5af34d28cb2eb1bc72dc004e8b5d12bdac5180ba776e
+  checksum: 7c9e6b00fbea3dc3b48b33d576aad2ac22544840ac26862ec7384d9575760c83
 version: ""

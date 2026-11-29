@@ -116,6 +116,33 @@ class PixelPassTests: XCTestCase {
         )
     }
 
+    func testDecodeZlibPayloadCompressedAtLevel9LikeJsAndKotlin() {
+        // zlib header 78 DA
+        let level9Payload = "NCFWTL%PPYEARHAO1N3ZM%+MOF672NLQQ.G9V0QVMUB$PNV0PPFC4T$%2VTCG4TV37GO5HB0 Y2$S1"
+
+        let decodedData = pixelPass.decode(data: level9Payload)
+
+        XCTAssertEqual(decodedData.flatMap { String(data: $0, encoding: .utf8) }, #"{"id":"3918592438","fullName":"Janardhan BS"}"#)
+    }
+
+    func testDecodeZlibPayloadCompressedAtDefaultLevel6() {
+        // zlib header 78 9C
+        let level6Payload = "6BFWTL%PPYEARHAO1N3ZM%+MOF672NLQQ.G9V0QVMUB$PNV0PPFC4T$%2VTCG4TV37GO5HB0 Y2$S1"
+
+        let decodedData = pixelPass.decode(data: level6Payload)
+
+        XCTAssertEqual(decodedData.flatMap { String(data: $0, encoding: .utf8) }, #"{"id":"3918592438","fullName":"Janardhan BS"}"#)
+    }
+
+    func testDecodeZlibPayloadCompressedAtLevel1() {
+        // zlib header 78 01
+        let level1Payload = "V7FWTL%PPYEARHAO1N3ZM%+MOF672NLQQ.G9V0QVMUB$PNV0PPFC4T$%2VTCG4TV37GO5HB0 Y2$S1"
+
+        let decodedData = pixelPass.decode(data: level1Payload)
+
+        XCTAssertEqual(decodedData.flatMap { String(data: $0, encoding: .utf8) }, #"{"id":"3918592438","fullName":"Janardhan BS"}"#)
+    }
+
     func testEncodeAndDecodeCycleWithBrotliLargePayload() {
         let inputString = String(
             repeating: "PixelPass Brotli compression test with a larger payload. ",
