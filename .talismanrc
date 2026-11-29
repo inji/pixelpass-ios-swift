@@ -6,7 +6,7 @@ fileignoreconfig:
 - filename: .swiftpm/xcode/xcuserdata/abhishekpaul.xcuserdatad/xcschemes/xcschememanagement.plist
   checksum: cb96c9bac8243460c63f291e88f0f30e1a81b58c1ef962bc726087f8257cf67c
 - filename: README.md
-  checksum: 44c4c87f91c1c63eba9b286b62e036954870d6bca2913dc2e67b404a8442b512
+  checksum: d2a2a1a4b8f893032abe97c86f02d2a4f95988628efd0bc019f5b92a30f0d1d7
 - filename: Tests/pixelpassTests/pixelpassTests.swift
   checksum: 7ef2fc9c06916eb00b418ee02efbc770cd16cf1c6ff970a5988595127b7f41b3
 - filename: Sources/pixelpass/Cbor.swift

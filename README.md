@@ -10,6 +10,7 @@ PixelPass is a Swift library designed for encoding, decoding, and generating QR 
 - **QR Code Generation**: Create QR codes from strings with customizable error correction levels.
 - Convert CBOR encoded base64Url string to JSON
 - Brotli compression/decompression is available on iOS 15 and above.
+- Brotli encoding uses Apple's Compression framework, which only offers Brotli level 2. For small payloads such as QR data this is usually larger than Zlib, so prefer the default `.zlib` when encoding on iOS. Decoding reads Brotli from any platform at any level.
 
 ## Installation
 
