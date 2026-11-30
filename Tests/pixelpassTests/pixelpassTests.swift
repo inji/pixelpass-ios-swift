@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import base45_swift
+import SwiftCBOR
 @testable import pixelpass
 
 
@@ -403,7 +404,8 @@ class PixelPassTests: XCTestCase {
         XCTAssertEqual(decodedJson["Gender"] as? String, "Male")
 
 
-        let biometric = decodedJson["Left Middle Finger"] as! [String: Any]
+        let biometrics = try XCTUnwrap(decodedJson["Left Middle Finger"] as? [[String: Any]])
+        let biometric = try XCTUnwrap(biometrics.first)
 
         XCTAssertEqual(biometric["Data"] as? String, "9988")
         XCTAssertEqual(biometric["Data format"] as? String, "Template")
@@ -572,38 +574,72 @@ class PixelPassTests: XCTestCase {
         XCTAssertEqual(decoded1["Full Name"] as? String, "Second")
     }
 
-    func testClaim169_UnknownEnumValue_Preserved() throws {
-        let json: [String: Any] = [
-            "Gender": "NonBinary"
+    func testClaim169_RejectsUnknownEnumOnEncodingAndPreservesItOnReadback() throws {
+        XCTAssertThrowsError(try pixelPass.encodeClaim169(jsonData: ["Gender": "NonBinary"]))
+        let decoded = pixelPass.decodeMappedData(data: #"{"9":"NonBinary"}"#)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(decoded.utf8)) as? [String: Any])
+        XCTAssertEqual(identity["Gender"] as? String, "NonBinary")
+    }
+
+    func testClaim169_DecodesSharedBiometricCBORFixture() throws {
+        let fixture = "a301653030313233183e82a30044ffd8ffd901000201a3004101010102186e69457874656e73696f6ea1613066637573746f6d"
+        let decoded = pixelPass.decodeMappedData(data: fixture)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(decoded.utf8)) as? [String: Any])
+        let face = try XCTUnwrap(identity["Face"] as? [[String: Any]])
+        XCTAssertEqual(identity["ID"] as? String, "00123")
+        XCTAssertEqual(identity["Extension"] as? [String: String], ["0": "custom"])
+        XCTAssertEqual(face[0]["Data"] as? String, "/9j/2Q==")
+        XCTAssertEqual(face[0]["Data sub format"] as? String, "JPEG")
+        XCTAssertEqual(face[1]["Data"] as? String, "AQ==")
+        XCTAssertEqual(face[1]["Data sub format"] as? Int, 110)
+    }
+
+    func testClaim169_EncodesBiometricBytesAndNumericKeys() throws {
+        let identity: [String: Any] = [
+            "Face": [
+                ["Data": "/9j/2Q", "Data format": "Image", "Data sub format": "JPEG"],
+                ["Data": Data([1]), "Data format": "Template", "Data sub format": 110]
+            ],
+            "Right Iris": ["Data": "AQID", "Data format": "Image", "Data sub format": "JPEG2000"],
+            "Best Quality Fingers": [0, "10"],
+            "Full Name - Secondary Language": "جين",
         ]
+        let hex = try XCTUnwrap(pixelPass.getMappedData(jsonData: identity, cborEnable: true) as? String)
+        let bytes = try XCTUnwrap(Data(hexString: hex))
+        let decoded = try XCTUnwrap(CBOR.decode(Array(bytes)))
+        guard case .map(let fields) = decoded, case .array(let face)? = fields[.unsignedInt(62)] else {
+            return XCTFail("Face must be encoded as an array")
+        }
+        XCTAssertEqual(face.first, .map([.unsignedInt(0): .byteString([255, 216, 255, 217]),
+                                         .unsignedInt(1): .unsignedInt(0), .unsignedInt(2): .unsignedInt(1)]))
+        XCTAssertEqual(face.last, .map([.unsignedInt(0): .byteString([1]),
+                                        .unsignedInt(1): .unsignedInt(1), .unsignedInt(2): .unsignedInt(110)]))
+        XCTAssertEqual(fields[.unsignedInt(18)], .array([.unsignedInt(0), .unsignedInt(10)]))
+        XCTAssertEqual(fields[.unsignedInt(19)], .utf8String("جين"))
+    }
 
-        let encoded = pixelPass.getMappedData(
-            jsonData: json,
-            cborEnable: true
-        ) as! String
-
-        let decoded = pixelPass.decodeMappedData(data: encoded)
-
-        let decodedJson = try JSONSerialization.jsonObject(
-            with: Data(decoded.utf8)
-        ) as! [String: Any]
-
-        XCTAssertEqual(decodedJson["Gender"] as? String, "NonBinary")
+    func testClaim169_PreservesLegacyPortraitFields() throws {
+        let face = "data:image/jpeg;base64,/9j/2Q=="
+        let legacy = ["Face": face, "Binary Image": "/9j/2Q==", "Binary Image Format": "JPEG"]
+        let hex = try pixelPass.encodeClaim169(jsonData: legacy)
+        let decoded = pixelPass.decodeMappedData(data: hex)
+        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(decoded.utf8)) as? [String: String])
+        XCTAssertEqual(identity, legacy)
     }
 
     func testClaim169_MultipleBiometrics_RoundTrip() throws {
         let json: [String: Any] = [
             "ID": "5001",
-            "Right Thumb": [
-                "Data": "AAA",
+            "Right Thumb": [[
+                "Data": "AQID",
                 "Data format": "Image",
                 "Data sub format": "PNG"
-            ],
-            "Left Iris": [
-                "Data": "BBB",
+            ]],
+            "Left Iris": [[
+                "Data": "AQID",
                 "Data format": "Image",
                 "Data sub format": "JPEG"
-            ]
+            ]]
         ]
 
         let encoded = pixelPass.getMappedData(
@@ -623,12 +659,12 @@ class PixelPassTests: XCTestCase {
     func testClaim169_BiometricWithUnknownNestedFields() throws {
         let json: [String: Any] = [
             "Full Name": "Alice",
-            "Face": [
-                "Data": "FACE123",
+            "Face": [[
+                "Data": "AQID",
                 "Data format": "Image",
                 "Data sub format": "JPEG",
                 "Capture Device": "Canon EOS"
-            ]
+            ]]
         ]
 
         let encoded = pixelPass.getMappedData(
@@ -652,16 +688,16 @@ class PixelPassTests: XCTestCase {
             "Version": "1.0",
             "Language": "en",
             "Gender": "Female",
-            "Left Thumb": [
-                "Data": "LT123",
+            "Left Thumb": [[
+                "Data": "AQID",
                 "Data format": "Template",
                 "Data sub format": "Fingerprint Template ISO 19794-2"
-            ],
-            "Right Iris": [
-                "Data": "RI456",
+            ]],
+            "Right Iris": [[
+                "Data": "AQID",
                 "Data format": "Image",
                 "Data sub format": "JPEG2000"
-            ],
+            ]],
             "Issuer Note": "Verified manually"
         ]
 

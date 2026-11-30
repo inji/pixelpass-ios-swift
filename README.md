@@ -151,6 +151,12 @@ if let decodedData = pixelPass.decodeMappedCborData(cborEncodedString: data, map
 }
 ```
 
+### Claim 169 CBOR mapping
+
+Use `encodeClaim169(jsonData:)` to encode standard Claim 169 fields as CBOR hex. It throws an error with the field path if a value is invalid. With the default mappers and CBOR enabled, the existing `getMappedData` overload uses the same rules and returns an empty string if validation fails.
+
+Pass biometric `Data` as Swift `Data` or standard Base64. Structured biometrics are encoded as arrays of maps with byte strings. Existing `Face` image URLs and legacy binary image fields are retained. `decodeMappedData(data:)` returns biometric byte strings as padded Base64 and resolves known format codes to labels. It also accepts legacy single biometric objects and text values.
+
 ###  `toJson(base64UrlEncodedCborEncodedString)`
 
 converts the provided encoded CBOR in base64 encoded format to JSON format
