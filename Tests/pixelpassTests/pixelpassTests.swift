@@ -1,5 +1,6 @@
 import XCTest
 import Foundation
+import base45_swift
 @testable import pixelpass
 
 
@@ -141,6 +142,32 @@ class PixelPassTests: XCTestCase {
         let decodedData = pixelPass.decode(data: level1Payload)
 
         XCTAssertEqual(decodedData.flatMap { String(data: $0, encoding: .utf8) }, #"{"id":"3918592438","fullName":"Janardhan BS"}"#)
+    }
+
+    func testDecodeLargeZlibPayloadAtSizeLimit() throws {
+        let input = String(repeating: "x", count: Constants.maxDecompressionBufferSize)
+        let encoded = try XCTUnwrap(pixelPass.generateQRData(input))
+        XCTAssertEqual(pixelPass.decode(data: encoded), Data(input.utf8))
+    }
+
+    func testDecodeRejectsZlibPayloadOverSizeLimit() throws {
+        let input = String(repeating: "x", count: Constants.maxDecompressionBufferSize + 1)
+        let encoded = try XCTUnwrap(pixelPass.generateQRData(input))
+        XCTAssertNil(pixelPass.decode(data: encoded))
+    }
+
+    func testDecodeRejectsIncompleteZlibStream() throws {
+        let encoded = try XCTUnwrap(pixelPass.generateQRData("Hello, World!"))
+        let compressed = try encoded.fromBase45()
+        let incomplete = Data(compressed.dropLast())
+        XCTAssertNil(pixelPass.decode(data: incomplete.toBase45()))
+    }
+
+    func testDecodeRejectsIncorrectZlibChecksum() throws {
+        let encoded = try XCTUnwrap(pixelPass.generateQRData("Hello, World!"))
+        var compressed = try encoded.fromBase45()
+        compressed[compressed.index(before: compressed.endIndex)] ^= 1
+        XCTAssertNil(pixelPass.decode(data: compressed.toBase45()))
     }
 
     func testEncodeAndDecodeCycleWithBrotliLargePayload() {
