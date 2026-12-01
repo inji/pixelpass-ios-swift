@@ -15,12 +15,14 @@ class Brotli: Compression {
         )
 
         while true {
-            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: size)
+            // One spare byte: a decode that fills the whole buffer may have been cut short
+            let capacity = size + 1
+            let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
 
             let read = data.withUnsafeBytes {
                 compression_decode_buffer(
                     buffer,
-                    size,
+                    capacity,
                     $0.baseAddress!.bindMemory(to: UInt8.self, capacity: 1),
                     data.count,
                     nil,
@@ -28,7 +30,7 @@ class Brotli: Compression {
                 )
             }
 
-            if read > 0 {
+            if read > 0 && read <= size {
                 let result = Data(bytes: buffer, count: read)
                 buffer.deallocate()
                 return result
