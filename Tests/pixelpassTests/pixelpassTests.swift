@@ -118,6 +118,20 @@ class PixelPassTests: XCTestCase {
         )
     }
 
+    func testZlibHeaderAcceptsEveryCompressionLevel() {
+        for header: [UInt8] in [[0x78, 0x01], [0x78, 0x5E], [0x78, 0x9C], [0x78, 0xDA]] {
+            XCTAssertTrue(Zlib.isZlibStream(Data(header)), "Expected a valid zlib header: \(header)")
+        }
+    }
+
+    func testZlibHeaderRejectsPresetDictionaryBadChecksumAndOtherMethods() {
+        // 78 BB passes the checksum but sets FDICT, which PixelPass never writes
+        XCTAssertFalse(Zlib.isZlibStream(Data([0x78, 0xBB])))
+        XCTAssertFalse(Zlib.isZlibStream(Data([0x78, 0x02])))
+        XCTAssertFalse(Zlib.isZlibStream(Data([0x8B, 0x08])))
+        XCTAssertFalse(Zlib.isZlibStream(Data([0x78])))
+    }
+
     func testDecodeZlibPayloadCompressedAtLevel9LikeJsAndKotlin() {
         // zlib header 78 DA
         let level9Payload = "NCFWTL%PPYEARHAO1N3ZM%+MOF672NLQQ.G9V0QVMUB$PNV0PPFC4T$%2VTCG4TV37GO5HB0 Y2$S1"

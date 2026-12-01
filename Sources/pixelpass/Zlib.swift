@@ -9,7 +9,8 @@ class Zlib: Compression {
         guard data.count >= Constants.headerSize else { return false }
         let cmf = Int(data[data.startIndex])
         let flg = Int(data[data.startIndex + 1])
-        return cmf & 0x0F == 8 && cmf >> 4 <= 7 && (cmf << 8 | flg) % 31 == 0
+        let usesPresetDictionary = flg & 0x20 != 0
+        return cmf & 0x0F == 8 && cmf >> 4 <= 7 && !usesPresetDictionary && (cmf << 8 | flg) % 31 == 0
     }
 
     func decompress(_ data: Data) -> Data? {
