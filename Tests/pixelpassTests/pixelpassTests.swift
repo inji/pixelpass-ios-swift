@@ -66,7 +66,11 @@ class PixelPassTests: XCTestCase {
         XCTAssertNil(pixelPass.generateQRData(emptyInput), "Encoding should return nil for an empty string.")
     }
 
-    func testEncodeAndDecodeCycleWithBrotli() {
+    func testEncodeAndDecodeCycleWithBrotli() throws {
+        guard #available(iOS 15.0, *) else {
+            throw XCTSkip("Brotli requires iOS 15 or later.")
+        }
+
         let inputString = "Hello, this is a Brotli compression test."
 
         guard let encoded = pixelPass.generateQRData(
@@ -90,7 +94,11 @@ class PixelPassTests: XCTestCase {
         )
     }
 
-    func testDecodeKotlinGeneratedBrotliPayload() {
+    func testDecodeKotlinGeneratedBrotliPayload() throws {
+        guard #available(iOS 15.0, *) else {
+            throw XCTSkip("Brotli requires iOS 15 or later.")
+        }
+
         let kotlinGeneratedPayload = ".PHZBGFVCBEC$ C8C8OEDZ C5EC5ZCXZ3"
 
         guard let decodedData = pixelPass.decode(data: kotlinGeneratedPayload) else {
@@ -185,7 +193,11 @@ class PixelPassTests: XCTestCase {
         XCTAssertNil(pixelPass.decode(data: compressed.toBase45()))
     }
 
-    func testEncodeAndDecodeCycleWithBrotliLargePayload() {
+    func testEncodeAndDecodeCycleWithBrotliLargePayload() throws {
+        guard #available(iOS 15.0, *) else {
+            throw XCTSkip("Brotli requires iOS 15 or later.")
+        }
+
         let inputString = String(
             repeating: "PixelPass Brotli compression test with a larger payload. ",
             count: 10_000
