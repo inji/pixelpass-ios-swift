@@ -26,43 +26,28 @@ public func replaceValuesForClaim169(_ json: [String: Any]) -> [String: Any] {
     }
 
     for biometricKey in Constants.claim169BiometricKeys {
-        guard var biometricData = result[biometricKey] as? [String: Any] else { continue }
-
-        if let rawFormat = biometricData[Constants.claim169BiometricDataFormatKey] {
-            let formatLabel: String?
-
-            if let i = rawFormat as? Int {
-                formatLabel = Constants.claim169BiometricFormatReverseValueMapper[i]
-            } else if let u = rawFormat as? UInt {
-                formatLabel = Constants.claim169BiometricFormatReverseValueMapper[Int(u)]
-            } else if let u64 = rawFormat as? UInt64 {
-                formatLabel = Constants.claim169BiometricFormatReverseValueMapper[Int(u64)]
-            } else {
-                formatLabel = nil
-            }
-
-            if let formatLabel {
-                biometricData[Constants.claim169BiometricDataFormatKey] = formatLabel
-
-                if let rawSub = biometricData[Constants.claim169BiometricDataSubFormatKey],
-                   let subMap = Constants.claim169BiometricSubFormatReverseValueMapper[formatLabel] {
-
-                    if let i = rawSub as? Int, let label = subMap[i] {
-                        biometricData[Constants.claim169BiometricDataSubFormatKey] = label
-                    } else if let u = rawSub as? UInt, let label = subMap[Int(u)] {
-                        biometricData[Constants.claim169BiometricDataSubFormatKey] = label
-                    } else if let u64 = rawSub as? UInt64, let label = subMap[Int(u64)] {
-                        biometricData[Constants.claim169BiometricDataSubFormatKey] = label
-                    }
-                }
-            }
-        }
-
-        result[biometricKey] = biometricData
+        guard let value = result[biometricKey] else { continue }
+        result[biometricKey] = Claim169Cbor.mapEntries(value, transform: replaceBiometricFormatCodes)
     }
-
-
     return result
+}
+
+private func replaceBiometricFormatCodes(_ entry: [String: Any]) -> [String: Any] {
+    var biometric = entry
+    let formatKey = Constants.claim169BiometricDataFormatKey
+    let subformatKey = Constants.claim169BiometricDataSubFormatKey
+    guard let formatValue = biometric[formatKey] else { return biometric }
+    let formatLabel = (formatValue as? String)
+        ?? normalize(formatValue).flatMap { Constants.claim169BiometricFormatReverseValueMapper[$0] }
+
+    if let formatLabel {
+        biometric[formatKey] = formatLabel
+        if let subformatValue = biometric[subformatKey], let code = normalize(subformatValue),
+           let label = Constants.claim169BiometricSubFormatReverseValueMapper[formatLabel]?[code] {
+            biometric[subformatKey] = label
+        }
+    }
+    return biometric
 }
 
 func replaceKeysAtDepth(

@@ -47,7 +47,10 @@ public class PixelPass {
     public func decode(data: String) -> Data? {
         do {
             let base45DecodedData = try data.fromBase45()
-            guard let decompressedData = Zlib().decompress(base45DecodedData) else {
+            let compressionType: CompressionType =
+                Zlib.isZlibStream(base45DecodedData) ? .zlib : .brotli
+            let compressor = try CompressionFactory.create(type: compressionType)
+            guard let decompressedData = compressor.decompress(base45DecodedData) else {
                 os_log("Error decompressing data",log: OSLog.default,type: OSLogType.error)
                 return nil
             }
@@ -71,42 +74,48 @@ public class PixelPass {
         }
     }
     
-    public func generateQRData(_ input: String) -> String? {
-        
-        var compressedData: Data
-        var base45EncodedString: String = ""
-        
-        guard !input.isEmpty else {
-            return nil
-        }
+    public func generateQRData(_ input: String,compressionType: CompressionType = .zlib) -> String? {
+        do {
+            var compressedData: Data
+            let compressor = try CompressionFactory.create(type: compressionType)
+            var base45EncodedString = ""
+            guard !input.isEmpty else {
+                return nil
+            }
         
         if let jsonDataToVerify = input.data(using: .utf8), let jsonData = try? JSONSerialization.jsonObject(with: jsonDataToVerify) {
             let cborEncodableData = convertToCBOREncodableFormat(input: jsonData)
             let cborEncodedData = cborEncodableData.encode()
             
-            guard Zlib().compress(data:cborEncodedData,algorithm:COMPRESSION_ZLIB) != nil
-            else {
-                os_log("Error compressing data",log: OSLog.default,type: OSLogType.error)
+            guard let compressed = compressor.compress(data: cborEncodedData) else {
+                os_log("Error compressing data", log: OSLog.default, type: OSLogType.error)
                 return nil
             }
-            
-            compressedData = Zlib().compress(data: cborEncodedData, algorithm:COMPRESSION_ZLIB)!
+
+            compressedData = compressed
             
         } else {
             os_log("Data is not a valid JSON",log: OSLog.default,type: OSLogType.error)
             
-            guard Zlib().compress(data:input,algorithm:COMPRESSION_ZLIB) != nil
-            else {
-                os_log("Error compressing data",log: OSLog.default,type: OSLogType.error)
+            guard let compressed = compressor.compress(data: input) else {
+                os_log("Error compressing data", log: OSLog.default, type: OSLogType.error)
                 return nil
             }
-            
-            compressedData = Zlib().compress(data: input, algorithm:COMPRESSION_ZLIB)!
-        }
-        base45EncodedString = compressedData.toBase45()
-        return base45EncodedString
-    }
 
+            compressedData = compressed
+        }
+            base45EncodedString = compressedData.toBase45()
+            return base45EncodedString
+
+                } catch {
+                    os_log(
+                        "Unsupported compression type",
+                        log: OSLog.default,
+                        type: .error
+                    )
+                    return nil
+                }
+            }
     public func generateQRImageData(
         qrText: String,
         ecc: ECC = .L
@@ -171,6 +180,17 @@ public class PixelPass {
             cborEnable: Bool = false
         ) -> Any {
 
+            let usesClaim169 = (keyMapper as NSDictionary).isEqual(to: Constants.claim169KeyMapper)
+                && (valueMapper as NSDictionary).isEqual(to: Constants.claim169ValueMapper)
+            if cborEnable && usesClaim169 {
+                do {
+                    return try encodeClaim169(jsonData: jsonData)
+                } catch {
+                    os_log("Invalid Claim 169 input: %{PUBLIC}@", log: .default, type: .error, error.localizedDescription)
+                    return ""
+                }
+            }
+
             let mapped = mapJsonWithKeyAndValueMapper(
                 jsonData,
                 keyMapper: keyMapper,
@@ -185,6 +205,15 @@ public class PixelPass {
             return mapped
         }
     
+    /// Encodes Claim 169 fields as CBOR hex and reports invalid field values.
+    public func encodeClaim169(jsonData: [String: Any]) throws -> String {
+        let mapped = try Claim169Cbor.encode(jsonData)
+        guard let cbor = convertToCBOREncodableFormat(input: mapped) else {
+            throw Claim169Cbor.InvalidField(message: "Unable to encode Claim 169 data")
+        }
+        return Claim169Cbor.encodeDeterministically(cbor).toHexString()
+    }
+
     public func getMappedData(
         jsonArray: [[String: Any]],
         keyMapper: [String: Any] = Constants.claim169KeyMapper,
@@ -234,24 +263,25 @@ public class PixelPass {
         valueMapper: ([String: Any]) -> [String: Any] = replaceValuesForClaim169
     ) -> String {
 
+        let usesClaim169 = keyMapper == Constants.claim169ReverseKeyMapper
         let json: [String: Any]
-
-        if let bytes = Data(hexString: data),
-           let cbor = try? CBOR.decode([UInt8](bytes)) {
-            json = cbor.converToJsonCompatibleFormat() as? [String: Any] ?? [:]
+        if let bytes = Data(hexString: data), let cbor = try? CBOR.decode([UInt8](bytes)) {
+            json = usesClaim169 ? Claim169Cbor.decode(cbor) : (cbor.converToJsonCompatibleFormat() as? [String: Any] ?? [:])
         } else {
-            json = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any] ?? [:]
+            let parsed = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any] ?? [:]
+            json = usesClaim169 ? Claim169Cbor.remapJSON(parsed) : parsed
         }
 
-        let remappedAny = keyMapper.enumerated().reduce(json as Any) { acc, pair in
-            replaceKeysAtDepth(
-                json: acc,
-                mapper: pair.element,
-                targetDepth: pair.offset
-            )
+        let remapped: [String: Any]
+        if usesClaim169 {
+            remapped = json
+        } else {
+            let mapped = keyMapper.enumerated().reduce(json as Any) { claims, pair in
+                replaceKeysAtDepth(json: claims, mapper: pair.element, targetDepth: pair.offset)
+            }
+            guard let mapped = mapped as? [String: Any] else { return "" }
+            remapped = mapped
         }
-
-        guard let remapped = remappedAny as? [String: Any] else { return "" }
 
         let final = valueMapper(remapped)
 
