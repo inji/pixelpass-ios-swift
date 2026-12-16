@@ -258,9 +258,16 @@ class PixelPassTests: XCTestCase {
         XCTAssertNotNil(qrCodeImage, "QR Code generation should succeed and return a non-nil UIImage.")
     }
 
-    func testGenerateQRCodeUsesTheRequestedCompression() {
+    func testGenerateQRCodeUsesTheRequestedCompression() throws {
+        guard #available(iOS 15.0, *) else {
+            throw XCTSkip("Brotli requires iOS 15 or later.")
+        }
+
         let inputString = "Test QR Code generation"
-        let brotliQRData = pixelPass.generateQRData(inputString, compressionType: .brotli)!
+        guard let brotliQRData = pixelPass.generateQRData(inputString, compressionType: .brotli) else {
+            XCTFail("Encoding with Brotli failed.")
+            return
+        }
 
         let qrCodeImage = pixelPass.generateQRCode(data: inputString, ecc: ECC.M, compressionType: .brotli)
 
