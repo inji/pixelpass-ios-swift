@@ -650,16 +650,6 @@ class PixelPassTests: XCTestCase {
         XCTAssertEqual(identity["Gender"] as? String, "NonBinary")
     }
 
-    func testClaim169_DecodesAnIdentityWrappedInTheSelfDescribedCborTag() throws {
-        // d9d9f7 is tag 55799, which marks CBOR without changing what it encloses
-        let tagged = "d9d9f7" + "a101653030313233"
-
-        let decoded = pixelPass.decodeMappedData(data: tagged)
-
-        let identity = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(decoded.utf8)) as? [String: Any])
-        XCTAssertEqual(identity["ID"] as? String, "00123")
-    }
-
     func testClaim169_DecodesSharedBiometricCBORFixture() throws {
         let fixture = "a301653030313233183e82a30044ffd8ffd901000201a3004101010102186e69457874656e73696f6ea1613066637573746f6d"
         let decoded = pixelPass.decodeMappedData(data: fixture)

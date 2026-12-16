@@ -259,8 +259,6 @@ enum Claim169Cbor {
     }
 
     static func decode(_ item: CBOR) -> [String: Any] {
-        // Tag 55799 only marks the data as CBOR (RFC 8949), so read what it encloses
-        if case .tagged(let tag, let enclosed) = item, tag.rawValue == 55799 { return decode(enclosed) }
         guard case .map(let identity) = item else { return [:] }
         var mapped: [String: Any] = [:]
         for (key, value) in identity {
